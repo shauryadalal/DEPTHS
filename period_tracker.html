@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Flow — Cycle Tracker</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
+
+    :root {
+      --menstrual-primary: #D95F5F;
+      --menstrual-light:   #F4A0A0;
+      --menstrual-bg:      #FFF0F0;
+      --menstrual-soft:    #FAE8E8;
+
+      --follicular-primary: #E8835A;
+      --follicular-light:   #F7C5A0;
+      --follicular-bg:      #FFF7F0;
+      --follicular-soft:    #FAEEE5;
+
+      --ovulation-primary: #4AAE8C;
+      --ovulation-light:   #A8E6CF;
+      --ovulation-bg:      #F0FFF8;
+      --ovulation-soft:    #E2F5EE;
+
+      --luteal-primary: #8B6FBF;
+      --luteal-light:   #C3B1E1;
+      --luteal-bg:      #F8F0FF;
+      --luteal-soft:    #EDE5FA;
+
+      --phase-primary: #D95F5F;
+      --phase-light:   #F4A0A0;
+      --phase-bg:      #FFF0F0;
+      --phase-soft:    #FAE8E8;
+
+      --white:     #FFFFFF;
+      --text:      #1E1B2E;
+      --subtext:   #7A7A8C;
+      --border:    #ECEAF0;
+      --page-bg:   #F7F5FC;
+      --card-bg:   #FFFFFF;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+      --shadow:    0 4px 24px rgba(100,80,140,0.10);
+      --shadow-sm: 0 2px 10px rgba(100,80,140,0.07);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--page-bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      position: relative;
+    }
+
+    /* ── Pages ── */
+    .page {
+      display: none;
+      padding: 0 0 88px;
+      min-height: 100dvh;
+      animation: fadeUp 0.25s ease;
+    }
+    .page.active { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Bottom Nav ── */
+    #bottom-nav {
+      position: fixed;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      height: 72px;
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 20px rgba(100,80,140,0.08);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      z-index: 100;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .nav-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      transition: all 0.2s;
+      flex: 1;
+    }
+
+    .nav-icon {
+      font-size: 20px;
+      transition: transform 0.2s;
+    }
+
+    .nav-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--subtext);
+      transition: color 0.2s;
+    }
+
+    .nav-tab.active .nav-label { color: var(--phase-primary); font-weight: 600; }
+    .nav-tab.active .nav-icon  { transform: scale(1.15); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card-bg);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .card-padded { padding: 20px; }
+
+    /* ── Page Header ── */
+    .page-header {
+      padding: 56px 20px 16px;
+    }
+
+    .greeting {
+      font-size: 26px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .greeting-sub {
+      font-size: 14px;
+      color: var(--subtext);
+      margin-top: 4px;
+    }
+
+    /* ── Phase Chip ── */
+    .phase-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--phase-soft);
+      color: var(--phase-primary);
+    }
+
+    /* ── Today Page ── */
+    #cycle-ring-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 20px 4px;
+    }
+
+    #cycle-ring-container svg {
+      width: 260px;
+      height: 260px;
+      overflow: visible;
+    }
+
+    .ring-day-number {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 38px;
+      font-weight: 600;
+      fill: var(--text);
+    }
+
+    .ring-day-label {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px;
+      font-weight: 400;
+      fill: var(--subtext);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .ring-phase-name {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      fill: var(--phase-primary);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { r: 8; }
+      50%       { r: 11; }
+    }
+
+    .ring-pointer { animation: pulseDot 2s ease-in-out infinite; }
+
+    /* ── Phase Legend ── */
+    .phase-legend {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      padding: 0 20px 16px;
+    }
+
+    .legend-dot {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--subtext);
+    }
+
+    .legend-dot span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Summary Card ── */
+    .summary-card {
+      margin: 0 16px 16px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .summary-card-header {
+      padding: 20px 20px 16px;
+      background: linear-gradient(135deg, var(--phase-primary), var(--phase-light));
+      color: #fff;
+    }
+
+    .summary-phase-name {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .summary-phase-desc {
+      font-size: 13px;
+      opacity: 0.9;
+      line-height: 1.5;
+    }
+
+    .summary-card-body {
+      background: var(--card-bg);
+      padding: 16px 20px 20px;
+    }
+
+    .energy-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .energy-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--subtext);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      min-width: 52px;
+    }
+
+    .energy-dots {
+      display: flex;
+      gap: 5px;
+    }
+
+    .energy-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.3s;
+    }
+
+    .energy-dot.filled { background: var(--phase-primary); }
+
+    .mood-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .mood-chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--phase-soft);
+      color: var(--phase-primary);
+      border: 1px solid var(--phase-light);
+    }
+
+    .insights-chips {
+      margin-top: 4px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .insight-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--subtext);
+      margin-bottom: 8px;
+    }
+
+    .insight-chip {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--phase-soft);
+      border: 1px solid var(--phase-light);
+      font-size: 12px;
+      color: var(--text);
+      margin-bottom: 6px;
+      line-height: 1.45;
+    }
+
+    .insight-emoji { font-size: 15px; flex-shrink: 0; }
+
+    .override-nudge {
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-style: italic;
+      color: var(--subtext);
+      background: var(--page-bg);
+      margin-top: 8px;
+    }
+
+    /* ── Physical Insights ── */
+    .physical-row {
+      margin-top: 10px;
+    }
+
+    .physical-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .physical-item {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: var(--page-bg);
+      color: var(--subtext);
+      border: 1px solid var(--border);
+    }
+
+    /* Affirmation */
+    .affirmation {
+      margin: 0 16px 16px;
+      padding: 16px 20px;
+      border-radius: var(--radius-md);
+      background: var(--phase-soft);
+      border-left: 4px solid var(--phase-primary);
+      font-size: 14px;
+      font-style: italic;
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    /* Log Period Banner */
+    .log-banner {
+      margin: 0 16px 16px;
+      padding: 14px 18px;
+      border-radius: var(--radius-md);
+      background: var(--white);
+      border: 1.5px dashed var(--phase-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .log-banner-text {
+      font-size: 13px;
+      color: var(--subtext);
+      flex: 1;
+    }
+
+    .btn-log {
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      background: var(--phase-primary);
+      color: #fff;
+      font-family: inherit;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+
+    .btn-log:active { opacity: 0.85; transform: scale(0.97); }
+
+    /* ── Calendar Page ── */
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 56px 20px 16px;
+    }
+
+    .cal-month-label {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .cal-nav-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      cursor: pointer;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+      font-family: inherit;
+    }
+
+    .cal-nav-btn:hover { background: var(--page-bg); }
+
+    .cal-grid-wrap { padding: 0 16px 16px; }
+
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      margin-bottom: 6px;
+    }
+
+    .cal-weekday {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--subtext);
+      padding: 4px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .cal-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .cal-day {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s;
+    }
+
+    .cal-day:active { transform: scale(0.93); }
+
+    .cal-day.empty { cursor: default; }
+    .cal-day.other-month { opacity: 0.35; cursor: default; }
+
+    .cal-day.has-phase { color: var(--text); }
+
+    .cal-day.is-today {
+      box-shadow: 0 0 0 2.5px var(--phase-primary);
+    }
+
+    .cal-day.is-period {
+      background: var(--menstrual-primary) !important;
+      color: #fff !important;
+      font-weight: 600;
+    }
+
+    .cal-day-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--phase-primary);
+      position: absolute;
+      bottom: 4px;
+    }
+
+    /* ── Bottom Sheet ── */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(30,27,46,0.45);
+      z-index: 200;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 480px;
+      background: var(--white);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      padding: 12px 20px 40px;
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to   { transform: translateY(0); }
+    }
+
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      margin: 0 auto 16px;
+    }
+
+    .sheet-date {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .sheet-phase-chip {
+      margin-bottom: 16px;
+    }
+
+    .sheet-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .btn-sheet {
+      padding: 13px 18px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 500;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+      text-align: left;
+      transition: background 0.15s;
+    }
+
+    .btn-sheet:hover { background: var(--page-bg); }
+    .btn-sheet.primary { background: var(--phase-primary); color: #fff; border-color: transparent; }
+    .btn-sheet.danger  { color: var(--menstrual-primary); border-color: var(--menstrual-soft); }
+
+    .sheet-journal-preview {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--page-bg);
+      font-size: 13px;
+      color: var(--subtext);
+      line-height: 1.5;
+      margin-bottom: 10px;
+    }
+
+    /* ── Journal Page ── */
+    .journal-header {
+      padding: 56px 20px 12px;
+    }
+
+    .journal-date-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .journal-date-label {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .journal-nav-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+    }
+
+    .journal-area-wrap {
+      margin: 0 16px 14px;
+      border-radius: var(--radius-lg);
+      background: var(--white);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .journal-prompt {
+      padding: 16px 18px 0;
+      font-size: 13px;
+      color: var(--subtext);
+    }
+
+    #journal-textarea {
+      width: 100%;
+      min-height: 140px;
+      padding: 10px 18px 16px;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      font-family: inherit;
+      color: var(--text);
+      background: transparent;
+      resize: none;
+      line-height: 1.6;
+    }
+
+    #journal-textarea::placeholder { color: var(--border); }
+
+    .journal-save-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .journal-char-count {
+      font-size: 12px;
+      color: var(--subtext);
+    }
+
+    .btn-save {
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      background: var(--phase-primary);
+      color: #fff;
+      font-family: inherit;
+      transition: opacity 0.2s;
+    }
+
+    .btn-save:disabled { opacity: 0.45; cursor: default; }
+
+    #journal-insights-wrap {
+      margin: 0 16px 14px;
+    }
+
+    .past-entries-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--subtext);
+      padding: 0 16px 10px;
+    }
+
+    .past-entry-card {
+      margin: 0 16px 10px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--white);
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+
+    .past-entry-card:active { transform: scale(0.98); }
+
+    .past-entry-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .past-entry-date { font-size: 13px; font-weight: 600; }
+    .past-entry-text { font-size: 13px; color: var(--subtext); line-height: 1.45; }
+
+    /* ── Settings Page ── */
+    .settings-section {
+      margin: 0 16px 16px;
+      border-radius: var(--radius-lg);
+      background: var(--white);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .settings-section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--subtext);
+      padding: 14px 18px 8px;
+    }
+
+    .settings-row {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .settings-row:first-of-type { border-top: none; }
+
+    .settings-label {
+      font-size: 14px;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .settings-value {
+      font-size: 14px;
+      color: var(--subtext);
+      font-weight: 500;
+    }
+
+    .settings-input {
+      font-family: inherit;
+      font-size: 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      background: var(--page-bg);
+      color: var(--text);
+      width: 120px;
+      outline: none;
+    }
+
+    .settings-input:focus { border-color: var(--phase-primary); }
+
+    input[type="range"].settings-range {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+      width: 120px;
+    }
+
+    input[type="range"].settings-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--phase-primary);
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    .btn-danger {
+      display: block;
+      width: calc(100% - 32px);
+      margin: 0 16px 24px;
+      padding: 13px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 600;
+      border: 1.5px solid var(--menstrual-soft);
+      background: var(--white);
+      color: var(--menstrual-primary);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+
+    .btn-danger:hover { background: var(--menstrual-bg); }
+
+    /* Cycle History */
+    .cycle-hist-entry {
+      padding: 10px 18px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--subtext);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* ── Onboarding Modal ── */
+    #onboarding-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(30,27,46,0.55);
+      z-index: 500;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    #onboarding-overlay.hidden { display: none; }
+
+    .onboarding-sheet {
+      width: 100%;
+      max-width: 480px;
+      background: var(--white);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      padding: 32px 24px 48px;
+    }
+
+    .onboard-emoji { font-size: 36px; margin-bottom: 10px; }
+
+    .onboard-title {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .onboard-sub {
+      font-size: 14px;
+      color: var(--subtext);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+
+    .onboard-field {
+      margin-bottom: 18px;
+    }
+
+    .onboard-field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .onboard-field input, .onboard-field select {
+      width: 100%;
+      font-family: inherit;
+      font-size: 15px;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--page-bg);
+      color: var(--text);
+      outline: none;
+      appearance: none;
+    }
+
+    .onboard-field input:focus,
+    .onboard-field select:focus { border-color: var(--phase-primary); }
+
+    .onboard-range-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .onboard-range-val {
+      min-width: 60px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--phase-primary);
+    }
+
+    .btn-start {
+      display: block;
+      width: 100%;
+      padding: 15px;
+      border-radius: var(--radius-md);
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      background: linear-gradient(135deg, #D95F5F, #E8835A);
+      color: #fff;
+      cursor: pointer;
+      font-family: inherit;
+      margin-top: 6px;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+
+    .btn-start:active { opacity: 0.88; transform: scale(0.98); }
+
+    /* ── Empty State ── */
+    .empty-state {
+      text-align: center;
+      padding: 40px 24px;
+      color: var(--subtext);
+    }
+
+    .empty-state-emoji { font-size: 32px; margin-bottom: 10px; }
+    .empty-state-text  { font-size: 14px; line-height: 1.5; }
+
+    /* ── Responsive ── */
+    @media (max-width: 380px) {
+      .greeting { font-size: 22px; }
+      #cycle-ring-container svg { width: 220px; height: 220px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ═══ TODAY PAGE ═══ -->
+  <div class="page active" id="page-today">
+    <div class="page-header">
+      <div class="greeting" id="today-greeting">Hey you 🌸</div>
+      <div class="greeting-sub" id="today-subgreeting">Here's how your body might be feeling today</div>
+    </div>
+
+    <div id="cycle-ring-wrap">
+      <div id="cycle-ring-container"></div>
+    </div>
+
+    <div class="phase-legend" id="phase-legend"></div>
+
+    <div class="log-banner" id="log-period-banner">
+      <div class="log-banner-text" id="log-banner-text">Period started?</div>
+      <button class="btn-log" id="log-banner-btn" onclick="quickLogPeriodStart()">Log start</button>
+    </div>
+
+    <div class="summary-card" id="summary-card"></div>
+
+    <div class="affirmation" id="affirmation-card"></div>
+  </div>
+
+  <!-- ═══ CALENDAR PAGE ═══ -->
+  <div class="page" id="page-calendar">
+    <div class="cal-header">
+      <button class="cal-nav-btn" onclick="calPrevMonth()">&#8249;</button>
+      <div class="cal-month-label" id="cal-month-label"></div>
+      <button class="cal-nav-btn" onclick="calNextMonth()">&#8250;</button>
+    </div>
+    <div class="cal-grid-wrap">
+      <div class="cal-weekdays">
+        <div class="cal-weekday">Su</div>
+        <div class="cal-weekday">Mo</div>
+        <div class="cal-weekday">Tu</div>
+        <div class="cal-weekday">We</div>
+        <div class="cal-weekday">Th</div>
+        <div class="cal-weekday">Fr</div>
+        <div class="cal-weekday">Sa</div>
+      </div>
+      <div class="cal-days" id="cal-days"></div>
+    </div>
+  </div>
+
+  <!-- ═══ JOURNAL PAGE ═══ -->
+  <div class="page" id="page-journal">
+    <div class="journal-header">
+      <div class="journal-date-nav">
+        <button class="journal-nav-btn" onclick="journalNavDay(-1)">&#8249;</button>
+        <div class="journal-date-label" id="journal-date-label"></div>
+        <button class="journal-nav-btn" id="journal-nav-next" onclick="journalNavDay(1)">&#8250;</button>
+      </div>
+      <div id="journal-phase-chip"></div>
+    </div>
+
+    <div class="journal-area-wrap">
+      <div class="journal-prompt" id="journal-prompt">How are you feeling today?</div>
+      <textarea id="journal-textarea" placeholder="Write anything — or nothing at all. This is just for you."></textarea>
+      <div class="journal-save-row">
+        <div class="journal-char-count" id="journal-char-count"></div>
+        <button class="btn-save" id="journal-save-btn" onclick="saveJournal()">Save</button>
+      </div>
+    </div>
+
+    <div id="journal-insights-wrap"></div>
+
+    <div class="past-entries-label">Recent entries</div>
+    <div id="past-entries-list"></div>
+  </div>
+
+  <!-- ═══ SETTINGS PAGE ═══ -->
+  <div class="page" id="page-settings">
+    <div class="page-header">
+      <div class="greeting" style="font-size:22px">Settings</div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Cycle</div>
+      <div class="settings-row">
+        <div class="settings-label">Last period started</div>
+        <input class="settings-input" type="date" id="setting-last-period" onchange="saveSetting('lastPeriodStart', this.value); refreshAll()">
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">Cycle length <span class="settings-value" id="cycle-len-val"></span> days</div>
+        <input class="settings-range" type="range" min="21" max="45" id="setting-cycle-len"
+               oninput="document.getElementById('cycle-len-val').textContent=this.value"
+               onchange="saveSetting('cycleLength', parseInt(this.value)); refreshAll()">
+      </div>
+      <div class="settings-row">
+        <div class="settings-label">Period length <span class="settings-value" id="period-len-val"></span> days</div>
+        <input class="settings-range" type="range" min="2" max="10" id="setting-period-len"
+               oninput="document.getElementById('period-len-val').textContent=this.value"
+               onchange="saveSetting('periodLength', parseInt(this.value)); refreshAll()">
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Your name (optional)</div>
+      <div class="settings-row">
+        <input class="settings-input" type="text" id="setting-name" placeholder="e.g. Aria"
+               style="width:100%; border:none; background:transparent; padding:0"
+               onchange="saveSetting('name', this.value); refreshAll()">
+      </div>
+    </div>
+
+    <div class="settings-section" id="cycle-history-section">
+      <div class="settings-section-title">Cycle log</div>
+      <div id="cycle-history-list"></div>
+    </div>
+
+    <button class="btn-danger" onclick="confirmReset()">Reset all data</button>
+  </div>
+
+</div>
+
+<!-- ── Bottom Nav ── -->
+<nav id="bottom-nav">
+  <button class="nav-tab active" data-page="today" onclick="navigate('today')">
+    <span class="nav-icon">◎</span>
+    <span class="nav-label">Today</span>
+  </button>
+  <button class="nav-tab" data-page="calendar" onclick="navigate('calendar')">
+    <span class="nav-icon">◫</span>
+    <span class="nav-label">Calendar</span>
+  </button>
+  <button class="nav-tab" data-page="journal" onclick="navigate('journal')">
+    <span class="nav-icon">✏</span>
+    <span class="nav-label">Journal</span>
+  </button>
+  <button class="nav-tab" data-page="settings" onclick="navigate('settings')">
+    <span class="nav-icon">⊙</span>
+    <span class="nav-label">Settings</span>
+  </button>
+</nav>
+
+<!-- ── Onboarding Modal ── -->
+<div id="onboarding-overlay" class="hidden">
+  <div class="onboarding-sheet">
+    <div class="onboard-emoji">🌸</div>
+    <div class="onboard-title">Welcome to Flow</div>
+    <div class="onboard-sub">A gentle tracker just for you. Let's get started with a few quick details.</div>
+
+    <div class="onboard-field">
+      <label>When did your last period start?</label>
+      <input type="date" id="ob-last-period">
+    </div>
+
+    <div class="onboard-field">
+      <label>Average cycle length</label>
+      <div class="onboard-range-row">
+        <input type="range" min="21" max="45" value="28" class="settings-range" style="flex:1"
+               id="ob-cycle-len" oninput="document.getElementById('ob-cycle-val').textContent=this.value+' days'">
+        <span class="onboard-range-val" id="ob-cycle-val">28 days</span>
+      </div>
+    </div>
+
+    <div class="onboard-field">
+      <label>Average period length</label>
+      <div class="onboard-range-row">
+        <input type="range" min="2" max="10" value="5" class="settings-range" style="flex:1"
+               id="ob-period-len" oninput="document.getElementById('ob-period-val').textContent=this.value+' days'">
+        <span class="onboard-range-val" id="ob-period-val">5 days</span>
+      </div>
+    </div>
+
+    <div class="onboard-field">
+      <label>Your name (optional)</label>
+      <input type="text" id="ob-name" placeholder="e.g. Aria">
+    </div>
+
+    <button class="btn-start" onclick="completeOnboarding()">Let's go 🌸</button>
+  </div>
+</div>
+
+<!-- ── Day Bottom Sheet ── -->
+<div id="day-sheet-overlay" class="overlay" style="display:none" onclick="closeDaySheet(event)">
+  <div class="sheet" id="day-sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-date" id="sheet-date-label"></div>
+    <div class="sheet-phase-chip" id="sheet-phase-chip"></div>
+    <div id="sheet-journal-preview"></div>
+    <div class="sheet-actions" id="sheet-actions"></div>
+    <button class="btn-sheet" onclick="closeDaySheet()">Close</button>
+  </div>
+</div>
+
+<script>
+  // ═══════════════════════════════════════════
+  //  CONSTANTS
+  // ═══════════════════════════════════════════
+
+  const STORAGE_KEY = 'flow_tracker_v1';
+
+  const PHASE_META = [
+    {
+      key: 'menstrual',
+      name: 'Menstrual',
+      emoji: '🌒',
+      cssPrefix: 'menstrual',
+      moods: ['Reflective', 'Rest-seeking', 'Gentle'],
+      energy: 2,
+      physical: ['Cramping possible', 'Warmth helps', 'Lighter flow by day 3'],
+      description: 'Your body is releasing and renewing. Rest is not lazy — it\'s necessary.',
+      affirmation: 'Your body is doing incredible work. Rest is productive.',
+      endDayFn: s => s.periodLength
+    },
+    {
+      key: 'follicular',
+      name: 'Follicular',
+      emoji: '🌱',
+      cssPrefix: 'follicular',
+      moods: ['Optimistic', 'Curious', 'Creative'],
+      energy: 4,
+      physical: ['Energy rising', 'Brain fog lifting', 'Good for new starts'],
+      description: 'Estrogen is rising. Curiosity, creativity, and enthusiasm bloom here.',
+      affirmation: 'Fresh beginnings are calling you — trust the energy.',
+      endDayFn: s => Math.round(s.cycleLength * 0.46)
+    },
+    {
+      key: 'ovulation',
+      name: 'Ovulation',
+      emoji: '✨',
+      cssPrefix: 'ovulation',
+      moods: ['Confident', 'Magnetic', 'Social'],
+      energy: 5,
+      physical: ['Peak energy', 'Sharpest focus', 'Great for big conversations'],
+      description: 'Peak energy and confidence. You are radiant and magnetic right now.',
+      affirmation: 'You are radiant. Trust your instincts — they\'re sharp today.',
+      endDayFn: s => Math.round(s.cycleLength * 0.57)
+    },
+    {
+      key: 'luteal',
+      name: 'Luteal',
+      emoji: '🌙',
+      cssPrefix: 'luteal',
+      moods: ['Sensitive', 'Nurturing', 'Introspective'],
+      energy: 3,
+      physical: ['Mood shifts possible', 'Comfort cravings', 'Deep work suits this phase'],
+      description: 'Emotions run deeper now. Your feelings are a signal, not a flaw.',
+      affirmation: 'Your feelings are valid. Be gentle with yourself today.',
+      endDayFn: s => s.cycleLength
+    }
+  ];
+
+  const KEYWORD_MAP = {
+    pain:        { words: ['cramps','cramping','pain','ache','aching','sore','heavy','tender','bloated','bloating','pms'], emoji: '🩹', sentiment: 'low',  insight: 'Physical discomfort today — warmth, gentle movement, and rest help.' },
+    fatigue:     { words: ['tired','exhausted','drained','sluggish','sleepy','no energy','wiped','fatigued','low energy'], emoji: '😴', sentiment: 'low',  insight: 'Feeling drained — honoring your energy today is the right call.' },
+    anxiety:     { words: ['anxious','anxiety','worried','nervous','stressed','overwhelmed','panic','tense','on edge'],    emoji: '😰', sentiment: 'low',  insight: 'Anxiety is elevated. Slow breathing and small steps help.' },
+    sadness:     { words: ['sad','crying','cried','tearful','low','down','depressed','hopeless','lonely','blue'],          emoji: '💙', sentiment: 'low',  insight: 'Emotions running deep — that\'s valid and it will pass.' },
+    irritability:{ words: ['irritable','irritated','annoyed','snappy','frustrated','angry','rage','moody','short'],        emoji: '😤', sentiment: 'low',  insight: 'Heightened sensitivity today. Space and quiet can help.' },
+    happy:       { words: ['happy','joyful','excited','great','amazing','wonderful','fantastic','energized','upbeat'],     emoji: '✨', sentiment: 'high', insight: 'Positive energy — ride this wave!' },
+    social:      { words: ['social','talkative','connected','friends','laughed','fun','outgoing','chatty','lively'],       emoji: '🌟', sentiment: 'high', insight: 'Social and connected — your energy is contagious today.' },
+    creative:    { words: ['creative','inspired','motivated','focused','productive','ideas','flow','in the zone'],         emoji: '🎨', sentiment: 'high', insight: 'Creative flow is strong. Capture those ideas.' },
+    tender:      { words: ['loved','loving','tender','soft','cozy','calm','peaceful','content','warm','grateful'],         emoji: '🌸', sentiment: 'high', insight: 'A warm, gentle day — savour it.' }
+  };
+
+  // ═══════════════════════════════════════════
+  //  DATA LAYER
+  // ═══════════════════════════════════════════
+
+  const DEFAULT_DATA = {
+    settings: {
+      cycleLength: 28,
+      periodLength: 5,
+      lastPeriodStart: null,
+      name: ''
+    },
+    cycles: [],
+    journals: {}
+  };
+
+  let appState = {};
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        appState = {
+          settings: { ...DEFAULT_DATA.settings, ...parsed.settings },
+          cycles:   parsed.cycles   || [],
+          journals: parsed.journals || {}
+        };
+      } else {
+        appState = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      }
+    } catch(e) {
+      appState = JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+  }
+
+  function saveData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  }
+
+  function saveSetting(key, value) {
+    appState.settings[key] = value;
+    saveData();
+  }
+
+  // ═══════════════════════════════════════════
+  //  PHASE ENGINE
+  // ═══════════════════════════════════════════
+
+  function dateFromStr(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function strFromDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+  }
+
+  function todayStr() { return strFromDate(new Date()); }
+
+  function daysBetween(a, b) {
+    return Math.floor((b - a) / 86400000);
+  }
+
+  function getPhaseForDate(targetDate) {
+    const s = appState.settings;
+    if (!s.lastPeriodStart) return null;
+
+    const start = dateFromStr(s.lastPeriodStart);
+    const diff = daysBetween(start, targetDate);
+    if (diff < 0) return null;
+
+    const cycleDay = (diff % s.cycleLength) + 1;
+
+    let prevEnd = 0;
+    for (const phase of PHASE_META) {
+      const phaseEnd = phase.endDayFn(s);
+      if (cycleDay > prevEnd && cycleDay <= phaseEnd) {
+        return { ...phase, cycleDay, cycleLength: s.cycleLength };
+      }
+      prevEnd = phaseEnd;
+    }
+    return { ...PHASE_META[3], cycleDay, cycleLength: s.cycleLength };
+  }
+
+  function setPhaseColors(phase) {
+    const root = document.documentElement;
+    const p = phase ? phase.cssPrefix : 'menstrual';
+    const style = getComputedStyle(root);
+    root.style.setProperty('--phase-primary', style.getPropertyValue(`--${p}-primary`).trim());
+    root.style.setProperty('--phase-light',   style.getPropertyValue(`--${p}-light`).trim());
+    root.style.setProperty('--phase-bg',      style.getPropertyValue(`--${p}-bg`).trim());
+    root.style.setProperty('--phase-soft',    style.getPropertyValue(`--${p}-soft`).trim());
+  }
+
+  function phaseColorFor(date) {
+    const ph = getPhaseForDate(date);
+    if (!ph) return null;
+    return ph.cssPrefix;
+  }
+
+  // ═══════════════════════════════════════════
+  //  JOURNAL / KEYWORD ENGINE
+  // ═══════════════════════════════════════════
+
+  function analyzeJournal(text) {
+    const lower = text.toLowerCase();
+    const detected = [];
+    for (const [cat, data] of Object.entries(KEYWORD_MAP)) {
+      for (const word of data.words) {
+        const re = new RegExp(`(?<![a-z])${word.replace(/\s+/g, '\\s+')}(?![a-z])`);
+        if (re.test(lower)) {
+          detected.push({ category: cat, ...data });
+          break;
+        }
+      }
+    }
+    return detected;
+  }
+
+  // ═══════════════════════════════════════════
+  //  SVG CYCLE RING
+  // ═══════════════════════════════════════════
+
+  function polarToXY(cx, cy, r, angleDeg) {
+    const rad = (angleDeg - 90) * Math.PI / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  }
+
+  function describeArc(cx, cy, r, startAngle, endAngle) {
+    const s = polarToXY(cx, cy, r, startAngle);
+    const e = polarToXY(cx, cy, r, endAngle);
+    const large = (endAngle - startAngle) > 180 ? 1 : 0;
+    return `M ${s.x.toFixed(3)} ${s.y.toFixed(3)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(3)} ${e.y.toFixed(3)}`;
+  }
+
+  function renderCycleRing() {
+    const container = document.getElementById('cycle-ring-container');
+    const s = appState.settings;
+    const today = new Date();
+    const phase = getPhaseForDate(today);
+    const cx = 130, cy = 130, r = 100, sw = 22;
+    const gap = 3;
+    const root = getComputedStyle(document.documentElement);
+
+    const phases = PHASE_META.map(p => ({
+      ...p,
+      days: p.endDayFn(s) - (p === PHASE_META[0] ? 0 : PHASE_META[PHASE_META.indexOf(p) - 1].endDayFn(s)),
+      color: root.getPropertyValue(`--${p.cssPrefix}-primary`).trim(),
+      light: root.getPropertyValue(`--${p.cssPrefix}-light`).trim()
+    }));
+
+    let currentAngle = 0;
+    let arcs = '';
+    const segData = [];
+
+    for (const ph of phases) {
+      const sweep = (ph.days / s.cycleLength) * 360;
+      const start = currentAngle + gap / 2;
+      const end   = currentAngle + sweep - gap / 2;
+      arcs += `<path d="${describeArc(cx, cy, r, start, end)}"
+        stroke="${ph.color}" stroke-width="${sw}" fill="none" stroke-linecap="round">
+        <title>${ph.name} phase</title>
+      </path>`;
+      segData.push({ start: currentAngle, end: currentAngle + sweep, ...ph });
+      currentAngle += sweep;
+    }
+
+    // today dot
+    let dotSvg = '';
+    let centerPhase = PHASE_META[0];
+    let cycleDay = 1;
+    if (phase) {
+      centerPhase = phase;
+      cycleDay = phase.cycleDay;
+      const angle = ((phase.cycleDay - 1) / s.cycleLength) * 360;
+      const dot = polarToXY(cx, cy, r, angle);
+      dotSvg = `<circle class="ring-pointer" cx="${dot.x.toFixed(3)}" cy="${dot.y.toFixed(3)}" r="8"
+        fill="white" stroke="${root.getPropertyValue(`--${centerPhase.cssPrefix}-primary`).trim()}" stroke-width="3"/>`;
+    }
+
+    const svg = `<svg viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">
+      <!-- bg ring -->
+      <circle cx="${cx}" cy="${cy}" r="${r}" stroke="#ECEAF0" stroke-width="${sw}" fill="none"/>
+      ${arcs}
+      ${dotSvg}
+      <!-- center text -->
+      <text x="${cx}" y="${cy - 16}" text-anchor="middle" class="ring-day-number">${cycleDay}</text>
+      <text x="${cx}" y="${cy + 6}"  text-anchor="middle" class="ring-day-label">Day of cycle</text>
+      <text x="${cx}" y="${cy + 26}" text-anchor="middle" class="ring-phase-name">${phase ? phase.name : 'Set up cycle'}</text>
+    </svg>`;
+
+    container.innerHTML = svg;
+
+    // Phase legend
+    const legendEl = document.getElementById('phase-legend');
+    legendEl.innerHTML = PHASE_META.map(p => {
+      const color = root.getPropertyValue(`--${p.cssPrefix}-primary`).trim();
+      return `<div class="legend-dot"><span style="background:${color}"></span>${p.name}</div>`;
+    }).join('');
+  }
+
+  // ═══════════════════════════════════════════
+  //  RENDER: TODAY
+  // ═══════════════════════════════════════════
+
+  function renderToday() {
+    const today = new Date();
+    const todayDateStr = strFromDate(today);
+    const phase = getPhaseForDate(today);
+
+    setPhaseColors(phase);
+
+    // Greeting
+    const name = appState.settings.name;
+    document.getElementById('today-greeting').textContent =
+      name ? `Hey ${name} 🌸` : 'Hey you 🌸';
+
+    if (!phase) {
+      document.getElementById('summary-card').innerHTML = `
+        <div class="card-padded empty-state">
+          <div class="empty-state-emoji">🌸</div>
+          <div class="empty-state-text">Set your last period date in Settings to see your cycle insights.</div>
+        </div>`;
+      document.getElementById('affirmation-card').textContent = '';
+      document.getElementById('log-period-banner').style.display = 'none';
+      renderCycleRing();
+      return;
+    }
+
+    renderCycleRing();
+
+    // Log period banner logic
+    const banner     = document.getElementById('log-period-banner');
+    const bannerText = document.getElementById('log-banner-text');
+    const bannerBtn  = document.getElementById('log-banner-btn');
+    const openCycle  = appState.cycles.find(c => c.startDate && !c.endDate);
+
+    if (phase.key === 'menstrual' && !openCycle) {
+      // might be in period, offer to confirm
+      banner.style.display = 'flex';
+      bannerText.textContent = 'Did your period just start?';
+      bannerBtn.textContent  = 'Log start';
+      bannerBtn.onclick      = quickLogPeriodStart;
+    } else if (openCycle && phase.key !== 'menstrual') {
+      banner.style.display = 'flex';
+      bannerText.textContent = 'Period ended?';
+      bannerBtn.textContent  = 'Log end';
+      bannerBtn.onclick      = quickLogPeriodEnd;
+    } else {
+      banner.style.display = 'none';
+    }
+
+    // Energy dots
+    const energyDots = Array.from({length: 5}, (_, i) =>
+      `<div class="energy-dot${i < phase.energy ? ' filled' : ''}"></div>`
+    ).join('');
+
+    // Mood chips
+    const moodChips = phase.moods.map(m => `<span class="mood-chip">${m}</span>`).join('');
+
+    // Physical items
+    const physItems = phase.physical.map(p => `<span class="physical-item">${p}</span>`).join('');
+
+    // Journal insights
+    const journalEntry = (appState.journals[todayDateStr] || {}).entry || '';
+    let insightHtml = '';
+    if (journalEntry.trim().length > 10) {
+      const detected = analyzeJournal(journalEntry);
+      if (detected.length > 0) {
+        const lowCount  = detected.filter(d => d.sentiment === 'low').length;
+        const highCount = detected.filter(d => d.sentiment === 'high').length;
+        const chips = detected.map(d =>
+          `<div class="insight-chip"><span class="insight-emoji">${d.emoji}</span><span>${d.insight}</span></div>`
+        ).join('');
+        let overrideNudge = '';
+        if (lowCount >= 2) overrideNudge = `<div class="override-nudge">Today feels harder than the cycle predicts — be extra gentle with yourself. 💙</div>`;
+        if (highCount >= 2) overrideNudge = `<div class="override-nudge">You're in a great flow today — trust it. ✨</div>`;
+
+        insightHtml = `<div class="insights-chips">
+          <div class="insight-label">From your journal today</div>
+          ${chips}
+          ${overrideNudge}
+        </div>`;
+      }
+    }
+
+    document.getElementById('summary-card').innerHTML = `
+      <div class="summary-card-header">
+        <div class="summary-phase-name">${phase.emoji} ${phase.name} Phase · Day ${phase.cycleDay}</div>
+        <div class="summary-phase-desc">${phase.description}</div>
+      </div>
+      <div class="summary-card-body">
+        <div class="energy-row">
+          <div class="energy-label">Energy</div>
+          <div class="energy-dots">${energyDots}</div>
+        </div>
+        <div class="mood-chips-row">${moodChips}</div>
+        <div class="physical-row">
+          <div class="insight-label">What to expect</div>
+          <div class="physical-items">${physItems}</div>
+        </div>
+        ${insightHtml}
+      </div>`;
+
+    document.getElementById('affirmation-card').textContent = `"${phase.affirmation}"`;
+  }
+
+  // ═══════════════════════════════════════════
+  //  RENDER: CALENDAR
+  // ═══════════════════════════════════════════
+
+  let calViewYear  = new Date().getFullYear();
+  let calViewMonth = new Date().getMonth();
+
+  function renderCalendar() {
+    const today   = new Date();
+    const y = calViewYear, m = calViewMonth;
+    const firstDay  = new Date(y, m, 1).getDay();
+    const daysInMon = new Date(y, m + 1, 0).getDate();
+    const root = getComputedStyle(document.documentElement);
+    const monthNames = ['January','February','March','April','May','June',
+                        'July','August','September','October','November','December'];
+
+    document.getElementById('cal-month-label').textContent = `${monthNames[m]} ${y}`;
+
+    let html = '';
+    for (let i = 0; i < firstDay; i++) html += `<div class="cal-day empty"></div>`;
+
+    for (let d = 1; d <= daysInMon; d++) {
+      const date    = new Date(y, m, d);
+      const dateStr = strFromDate(date);
+      const isToday = strFromDate(today) === dateStr;
+      const phase   = getPhaseForDate(date);
+      const hasJournal = !!appState.journals[dateStr]?.entry;
+      const isPeriodDay = isPeriod(dateStr);
+
+      let bgColor = '';
+      let cls = 'cal-day';
+      if (isPeriodDay) {
+        cls += ' is-period';
+      } else if (phase) {
+        const c = root.getPropertyValue(`--${phase.cssPrefix}-soft`).trim();
+        bgColor = `background:${c};`;
+      }
+      if (isToday) cls += ' is-today';
+
+      const dotHtml = hasJournal ? `<div class="cal-day-dot"></div>` : '';
+      html += `<div class="${cls}" style="${bgColor}" onclick="openDaySheet('${dateStr}')">${d}${dotHtml}</div>`;
+    }
+
+    document.getElementById('cal-days').innerHTML = html;
+  }
+
+  function isPeriod(dateStr) {
+    return appState.cycles.some(c => {
+      if (!c.startDate) return false;
+      const start = dateFromStr(c.startDate);
+      const end   = c.endDate ? dateFromStr(c.endDate) : new Date(start.getTime() + (appState.settings.periodLength - 1) * 86400000);
+      const d = dateFromStr(dateStr);
+      return d >= start && d <= end;
+    });
+  }
+
+  function calPrevMonth() {
+    calViewMonth--;
+    if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
+    renderCalendar();
+  }
+
+  function calNextMonth() {
+    calViewMonth++;
+    if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; }
+    renderCalendar();
+  }
+
+  // ── Day Bottom Sheet ──
+  function openDaySheet(dateStr) {
+    const date  = dateFromStr(dateStr);
+    const phase = getPhaseForDate(date);
+    const jEntry = appState.journals[dateStr]?.entry || '';
+    const isPast = date < new Date();
+    const isToday = dateStr === todayStr();
+    const openCycle = appState.cycles.find(c => c.startDate && !c.endDate);
+
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    document.getElementById('sheet-date-label').textContent =
+      `${monthNames[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}${isToday ? ' · Today' : ''}`;
+
+    document.getElementById('sheet-phase-chip').innerHTML = phase
+      ? `<span class="phase-chip" style="background:var(--${phase.cssPrefix}-soft);color:var(--${phase.cssPrefix}-primary)">${phase.emoji} ${phase.name} · Day ${phase.cycleDay}</span>`
+      : '';
+
+    // journal preview
+    const prevEl = document.getElementById('sheet-journal-preview');
+    prevEl.innerHTML = jEntry
+      ? `<div class="sheet-journal-preview">"${jEntry.substring(0, 120)}${jEntry.length > 120 ? '...' : ''}"</div>`
+      : '';
+
+    // actions
+    let actionsHtml = '';
+    const isFuture = date > new Date();
+    if (!isFuture) {
+      if (!isPeriod(dateStr) && !openCycle) {
+        actionsHtml += `<button class="btn-sheet primary" onclick="logPeriodStart('${dateStr}')">🩸 Mark period started</button>`;
+      }
+      if (openCycle && !openCycle.endDate) {
+        actionsHtml += `<button class="btn-sheet" onclick="logPeriodEnd('${dateStr}')">✓ Mark period ended</button>`;
+      }
+      if (isPeriod(dateStr)) {
+        actionsHtml += `<button class="btn-sheet danger" onclick="removePeriodDay('${dateStr}')">Remove period mark</button>`;
+      }
+    }
+    actionsHtml += `<button class="btn-sheet" onclick="closeDaySheet(); navigate('journal'); setJournalDate('${dateStr}')">${jEntry ? 'Edit journal entry' : 'Write journal entry'}</button>`;
+
+    document.getElementById('sheet-actions').innerHTML = actionsHtml;
+    document.getElementById('day-sheet-overlay').style.display = 'flex';
+    _sheetDate = dateStr;
+  }
+
+  let _sheetDate = null;
+
+  function closeDaySheet(e) {
+    if (e && e.target !== document.getElementById('day-sheet-overlay')) return;
+    document.getElementById('day-sheet-overlay').style.display = 'none';
+  }
+
+  // ═══════════════════════════════════════════
+  //  PERIOD LOGGING
+  // ═══════════════════════════════════════════
+
+  function quickLogPeriodStart() {
+    logPeriodStart(todayStr());
+  }
+
+  function quickLogPeriodEnd() {
+    logPeriodEnd(todayStr());
+  }
+
+  function logPeriodStart(dateStr) {
+    appState.settings.lastPeriodStart = dateStr;
+    appState.cycles.push({ startDate: dateStr, endDate: null });
+    saveData();
+    closeDaySheet();
+    refreshAll();
+  }
+
+  function logPeriodEnd(dateStr) {
+    const openCycle = appState.cycles.find(c => c.startDate && !c.endDate);
+    if (openCycle) openCycle.endDate = dateStr;
+    saveData();
+    closeDaySheet();
+    refreshAll();
+  }
+
+  function removePeriodDay(dateStr) {
+    appState.cycles = appState.cycles.filter(c => {
+      if (!c.startDate) return false;
+      const start = dateFromStr(c.startDate);
+      const end   = c.endDate ? dateFromStr(c.endDate)
+                              : new Date(start.getTime() + (appState.settings.periodLength - 1) * 86400000);
+      const d = dateFromStr(dateStr);
+      return !(d >= start && d <= end);
+    });
+    saveData();
+    closeDaySheet();
+    refreshAll();
+  }
+
+  // ═══════════════════════════════════════════
+  //  RENDER: JOURNAL
+  // ═══════════════════════════════════════════
+
+  let journalDate = todayStr();
+  let journalSaveTimeout = null;
+
+  function setJournalDate(dateStr) {
+    journalDate = dateStr;
+    renderJournal();
+  }
+
+  function renderJournal() {
+    const date  = dateFromStr(journalDate);
+    const phase = getPhaseForDate(date);
+    const isToday = journalDate === todayStr();
+    const isFuture = date > new Date();
+
+    const monthNames = ['January','February','March','April','May','June',
+                        'July','August','September','October','November','December'];
+    document.getElementById('journal-date-label').textContent =
+      isToday ? 'Today' : `${monthNames[date.getMonth()]} ${date.getDate()}`;
+
+    // phase chip
+    document.getElementById('journal-phase-chip').innerHTML = phase
+      ? `<span class="phase-chip" style="background:var(--${phase.cssPrefix}-soft);color:var(--${phase.cssPrefix}-primary)">${phase.emoji} ${phase.name}</span>`
+      : '';
+
+    // Prompt
+    const prompts = {
+      menstrual:  'How is your body feeling? Be kind to yourself.',
+      follicular: 'What are you curious about or looking forward to?',
+      ovulation:  'Who or what is energizing you right now?',
+      luteal:     'What do you need most today?'
+    };
+    document.getElementById('journal-prompt').textContent =
+      phase ? (prompts[phase.key] || 'How are you feeling today?') : 'How are you feeling today?';
+
+    // Textarea
+    const ta = document.getElementById('journal-textarea');
+    ta.value = appState.journals[journalDate]?.entry || '';
+    ta.disabled = isFuture;
+    updateJournalCharCount();
+
+    // Future day
+    document.getElementById('journal-save-btn').disabled = isFuture;
+
+    // Next button — disable if today
+    document.getElementById('journal-nav-next').disabled = isToday;
+    document.getElementById('journal-nav-next').style.opacity = isToday ? '0.35' : '1';
+
+    // Insights
+    renderJournalInsights();
+
+    // Past entries
+    renderPastEntries();
+  }
+
+  function updateJournalCharCount() {
+    const ta = document.getElementById('journal-textarea');
+    const len = ta.value.length;
+    document.getElementById('journal-char-count').textContent = len > 0 ? `${len} chars` : '';
+  }
+
+  function renderJournalInsights() {
+    const wrap = document.getElementById('journal-insights-wrap');
+    const entry = appState.journals[journalDate]?.entry || '';
+    if (entry.trim().length < 10) { wrap.innerHTML = ''; return; }
+
+    const detected = analyzeJournal(entry);
+    if (!detected.length) { wrap.innerHTML = ''; return; }
+
+    const chips = detected.map(d =>
+      `<div class="insight-chip"><span class="insight-emoji">${d.emoji}</span><span>${d.insight}</span></div>`
+    ).join('');
+
+    wrap.innerHTML = `<div style="margin:0 16px 14px">
+      <div class="insight-label" style="margin-bottom:8px">Your journal reflects</div>
+      ${chips}
+    </div>`;
+  }
+
+  function renderPastEntries() {
+    const list = document.getElementById('past-entries-list');
+    const entries = Object.entries(appState.journals)
+      .filter(([d, j]) => j.entry && d !== journalDate)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 8);
+
+    if (!entries.length) {
+      list.innerHTML = `<div class="empty-state" style="padding:20px 24px">
+        <div class="empty-state-text">Your past entries will appear here.</div>
+      </div>`;
+      return;
+    }
+
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    list.innerHTML = entries.map(([dateStr, j]) => {
+      const d = dateFromStr(dateStr);
+      const phase = getPhaseForDate(d);
+      const chipStyle = phase ? `background:var(--${phase.cssPrefix}-soft);color:var(--${phase.cssPrefix}-primary)` : '';
+      const chipLabel = phase ? `${phase.emoji} ${phase.name}` : '';
+      return `<div class="past-entry-card" onclick="setJournalDate('${dateStr}')">
+        <div class="past-entry-top">
+          <div class="past-entry-date">${monthNames[d.getMonth()]} ${d.getDate()}</div>
+          ${chipLabel ? `<span class="phase-chip" style="font-size:11px;padding:3px 10px;${chipStyle}">${chipLabel}</span>` : ''}
+        </div>
+        <div class="past-entry-text">${j.entry.substring(0, 100)}${j.entry.length > 100 ? '...' : ''}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function saveJournal() {
+    const text = document.getElementById('journal-textarea').value;
+    if (!appState.journals[journalDate]) appState.journals[journalDate] = {};
+    appState.journals[journalDate].entry     = text;
+    appState.journals[journalDate].timestamp = new Date().toISOString();
+    saveData();
+    renderJournalInsights();
+    renderPastEntries();
+    // Refresh today if this is today's entry
+    if (journalDate === todayStr()) renderToday();
+  }
+
+  function journalNavDay(delta) {
+    const d = dateFromStr(journalDate);
+    d.setDate(d.getDate() + delta);
+    if (d > new Date()) return;
+    journalDate = strFromDate(d);
+    renderJournal();
+  }
+
+  // textarea auto-save
+  document.getElementById('journal-textarea').addEventListener('input', function() {
+    updateJournalCharCount();
+    clearTimeout(journalSaveTimeout);
+    journalSaveTimeout = setTimeout(saveJournal, 1200);
+  });
+
+  // ═══════════════════════════════════════════
+  //  RENDER: SETTINGS
+  // ═══════════════════════════════════════════
+
+  function renderSettings() {
+    const s = appState.settings;
+    const lpEl = document.getElementById('setting-last-period');
+    if (s.lastPeriodStart) lpEl.value = s.lastPeriodStart;
+
+    const clEl = document.getElementById('setting-cycle-len');
+    clEl.value = s.cycleLength;
+    document.getElementById('cycle-len-val').textContent = s.cycleLength;
+
+    const plEl = document.getElementById('setting-period-len');
+    plEl.value = s.periodLength;
+    document.getElementById('period-len-val').textContent = s.periodLength;
+
+    const nameEl = document.getElementById('setting-name');
+    nameEl.value = s.name || '';
+
+    // Cycle history
+    const histList = document.getElementById('cycle-history-list');
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const sorted = [...appState.cycles].sort((a,b) => b.startDate.localeCompare(a.startDate)).slice(0, 6);
+    if (sorted.length === 0) {
+      histList.innerHTML = `<div class="cycle-hist-entry" style="color:var(--subtext)">No cycles logged yet.</div>`;
+    } else {
+      histList.innerHTML = sorted.map(c => {
+        const sd = dateFromStr(c.startDate);
+        const endLabel = c.endDate ? `→ ${monthNames[dateFromStr(c.endDate).getMonth()]} ${dateFromStr(c.endDate).getDate()}` : '→ ongoing';
+        return `<div class="cycle-hist-entry">
+          <span>${monthNames[sd.getMonth()]} ${sd.getDate()}, ${sd.getFullYear()}</span>
+          <span style="color:var(--subtext)">${endLabel}</span>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  function confirmReset() {
+    if (confirm('This will delete all your cycle data and journal entries. Are you sure?')) {
+      localStorage.removeItem(STORAGE_KEY);
+      loadData();
+      showOnboarding();
+    }
+  }
+
+  // ═══════════════════════════════════════════
+  //  NAVIGATION
+  // ═══════════════════════════════════════════
+
+  function navigate(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(`page-${page}`).classList.add('active');
+    document.querySelector(`[data-page="${page}"]`).classList.add('active');
+
+    if (page === 'today')    renderToday();
+    if (page === 'calendar') renderCalendar();
+    if (page === 'journal')  { journalDate = todayStr(); renderJournal(); }
+    if (page === 'settings') renderSettings();
+  }
+
+  function refreshAll() {
+    const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+    if (activePage) navigate(activePage);
+  }
+
+  // ═══════════════════════════════════════════
+  //  ONBOARDING
+  // ═══════════════════════════════════════════
+
+  function showOnboarding() {
+    const el = document.getElementById('onboarding-overlay');
+    el.classList.remove('hidden');
+    // default date = today
+    document.getElementById('ob-last-period').value = todayStr();
+  }
+
+  function completeOnboarding() {
+    const lastPeriod = document.getElementById('ob-last-period').value;
+    if (!lastPeriod) { alert('Please enter your last period start date.'); return; }
+
+    appState.settings.lastPeriodStart = lastPeriod;
+    appState.settings.cycleLength     = parseInt(document.getElementById('ob-cycle-len').value);
+    appState.settings.periodLength    = parseInt(document.getElementById('ob-period-len').value);
+    appState.settings.name            = document.getElementById('ob-name').value.trim();
+
+    // Add initial cycle entry
+    if (!appState.cycles.length) {
+      appState.cycles.push({ startDate: lastPeriod, endDate: null });
+    }
+
+    saveData();
+    document.getElementById('onboarding-overlay').classList.add('hidden');
+    navigate('today');
+  }
+
+  // ═══════════════════════════════════════════
+  //  INIT
+  // ═══════════════════════════════════════════
+
+  function init() {
+    loadData();
+
+    if (!appState.settings.lastPeriodStart) {
+      showOnboarding();
+    } else {
+      navigate('today');
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>
